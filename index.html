@@ -90,7 +90,7 @@ textarea{min-height:88px;resize:vertical}
 .head-row h2{font-size:20px}
 .head-row small{color:var(--muted)}
 </style>
-  <section aria-labelledby="h-nums">
+  <section aria-labelledby="h-nums" id="sec-nums">
     <div class="head-row"><h2 id="h-nums">Daily numbers</h2><small id="nums-date"></small></div>
     <div class="metrics-grid">
       <div class="card">
@@ -132,7 +132,7 @@ textarea{min-height:88px;resize:vertical}
 .area.empty p{color:var(--muted)}
 .attn{background:var(--bad-bg);color:var(--bad);border-radius:10px;padding:10px 14px;font-weight:600}
 </style>
-  <section aria-labelledby="h-areas">
+  <section aria-labelledby="h-areas" id="sec-areas">
     <div class="head-row"><h2 id="h-areas">Where each team stands</h2><small>Shows the latest update per team</small></div>
     <div id="attn" class="attn" hidden></div>
     <div class="areas" id="areas" style="margin-top:12px"></div>
@@ -194,7 +194,7 @@ const TARGET=50000;
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Dhaka"});
 const money=n=>"৳"+Math.round(n).toLocaleString("en-US");
-let ROLE="member",updates=[],metrics={},filter="All",editingId=null,saveTimer=null;
+let updates=[],metrics={},filter="All",editingId=null,saveTimer=null;
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ago(ts){
@@ -209,7 +209,17 @@ try{const n=localStorage.getItem("asthafy-name");if(n)$("me").value=n}catch(e){}
 $("me").addEventListener("change",()=>{try{localStorage.setItem("asthafy-name",myName())}catch(e){}});
 
 /* static controls */
-AREAS.forEach(a=>{const o=el("option",null,a);o.value=a;$("u-area").appendChild(o)});
+const ALL="All teams";let ROLE="member",TEAM=null;
+function setupForm(){
+  const sel=$("u-area");sel.textContent="";
+  const opts=ROLE==="admin"?[ALL,...AREAS]:[TEAM];
+  opts.forEach(a=>{const o=el("option",null,a===ALL?"All teams (broadcast)":a);o.value=a;sel.appendChild(o)});
+  sel.disabled=ROLE!=="admin";
+  $("sec-nums").hidden=$("sec-areas").hidden=$("filters").hidden=ROLE!=="admin";
+  $("uform-title").textContent=ROLE==="admin"?"Post an update":"Post an update for "+TEAM;
+  $("subtitle").textContent=ROLE==="admin"?"Admin view. You see every team's updates here and can edit or delete any of them.":TEAM+". You see your team's updates and the admin's updates.";
+  if(ROLE==="admin"&&!myName())$("me").value="Ziad";
+}
 $("m-date").value=today();
 function renderFilters(){
   const box=$("filters");box.textContent="";
@@ -248,7 +258,7 @@ function renderAreas(){
   const box=$("areas");box.textContent="";
   const bad=[];
   AREAS.forEach(a=>{
-    const u=updates.find(x=>x.area===a);
+    const u=updates.find(x=>x.area===a&&x.from==="team");
     const card=el("div","card area"+(u?" st-"+u.status:" empty"));
     const row=el("div","row");row.appendChild(el("h3",null,a));
     if(u)row.appendChild(el("span","pill s-"+u.status,STATUS[u.status]||u.status));
@@ -271,12 +281,13 @@ function renderFeed(){
   rows.slice(0,60).forEach(u=>{
     const li=el("li","item");
     const meta=el("div","meta");
-    meta.appendChild(el("span","a",u.area));
+    if(u.from==="admin")meta.appendChild(el("span","pill s-done","Admin"));
+    meta.appendChild(el("span","a",u.area===ALL?"All teams":u.area));
     meta.appendChild(el("span","pill s-"+u.status,STATUS[u.status]||u.status));
     meta.appendChild(el("span",null,u.by||"Someone"));
     meta.appendChild(el("span","t",ago(u.ts)+(u.edited?" (edited)":"")));
     li.appendChild(meta);li.appendChild(el("p",null,u.text));
-    if(ROLE==="admin"||(u.by&&u.by===myName())){
+    if(ROLE==="admin"||(u.from==="team"&&u.by&&u.by===myName())){
       const act=el("div","act");
       const e=el("button","link","Edit");e.type="button";e.addEventListener("click",()=>startEdit(u));
       const d=el("button","link","Delete");d.type="button";d.addEventListener("click",()=>del(u,d));
@@ -306,10 +317,13 @@ async function api(path,body){
 async function load(){
   if(!CODE){showGate("");return}
   try{
-    const [u,m]=await Promise.all([api("updates"),api("metrics")]);
-    updates=u.items;metrics=m.items;ROLE=u.role||"member";$("subtitle").textContent=ROLE==="admin"?"Admin view. You can edit or delete any update.":"Everyone posts here. Everyone sees the same board.";
+    const u=await api("updates");
+    const first=ROLE!==u.role||TEAM!==u.team||!$("u-area").options.length;
+    ROLE=u.role;TEAM=u.team;updates=u.items;
+    if(first)setupForm();
+    if(ROLE==="admin"){const m=await api("metrics");metrics=m.items;renderNumbers()}
     $("gate").style.display="none";
-    renderAreas();renderFeed();renderNumbers();
+    renderAreas();renderFeed();
   }catch(e){if(e.message!=="auth")$("subtitle").textContent="Could not load. Check your connection and reload."}
 }
 $("gate").addEventListener("submit",ev=>{ev.preventDefault();CODE=$("code").value.trim();try{localStorage.setItem("asthafy-code",CODE)}catch(e){}load()});
@@ -349,7 +363,7 @@ $("m-date").addEventListener("change",()=>{
 });
 
 /* start */
-renderFilters();renderNumbers();renderAreas();renderFeed();load();
+renderFilters();load();
 setInterval(()=>{if(document.visibilityState==="visible"&&CODE&&!editingId&&document.activeElement.tagName!=="TEXTAREA")load()},20000);
 </script>
 </body>

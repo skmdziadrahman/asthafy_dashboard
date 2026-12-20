@@ -1,16 +1,18 @@
-const { redis, AREAS, STATUSES, guard } = require("./_lib");
+const { redis, AREAS, ALL, STATUSES, guard } = require("./_lib");
+
+const parse = (v) => (typeof v === "string" ? JSON.parse(v) : v);
 
 module.exports = async (req, res) => {
-  const role = guard(req, res);
-  if (!role) return;
+  const who = guard(req, res);
+  if (!who) return;
+  const admin = who.role === "admin";
   try {
     if (req.method === "GET") {
       const all = (await redis.hgetall("updates")) || {};
-      const items = Object.entries(all)
-        .map(([id, v]) => ({ id, ...(typeof v === "string" ? JSON.parse(v) : v) }))
-        .sort((a, b) => b.ts - a.ts)
-        .slice(0, 200);
-      return res.status(200).json({ items, role });
+      let items = Object.entries(all).map(([id, v]) => ({ id, ...parse(v) }));
+      if (!admin) items = items.filter((u) => u.area === who.team || u.area === ALL);
+      items.sort((a, b) => b.ts - a.ts);
+      return res.status(200).json({ items: items.slice(0, 200), role: who.role, team: who.team || null });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
@@ -20,28 +22,35 @@ module.exports = async (req, res) => {
 
     if (b.action === "create" || b.action === "update") {
       const text = String(b.text || "").trim().slice(0, 2000);
-      if (!AREAS.includes(b.area)) return res.status(400).json({ error: "Unknown team." });
+      const area = admin ? b.area : who.team;
+      if (!(AREAS.includes(area) || (admin && area === ALL))) return res.status(400).json({ error: "Unknown team." });
       if (!STATUSES.includes(b.status)) return res.status(400).json({ error: "Unknown status." });
       if (!text) return res.status(400).json({ error: "Update text is required." });
 
       if (b.action === "create") {
         const id = "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        await redis.hset("updates", { [id]: JSON.stringify({ area: b.area, status: b.status, text, by, ts: Date.now() }) });
+        await redis.hset("updates", {
+          [id]: JSON.stringify({ area, status: b.status, text, by, from: admin ? "admin" : "team", ts: Date.now() }),
+        });
         return res.status(200).json({ ok: true, id });
       }
       const raw = await redis.hget("updates", String(b.id));
       if (!raw) return res.status(404).json({ error: "Update not found." });
-      const old = typeof raw === "string" ? JSON.parse(raw) : raw;
-      if (role !== "admin" && String(old.by).toLowerCase() !== by.toLowerCase()) return res.status(403).json({ error: "You can only edit your own update." });
-      await redis.hset("updates", { [b.id]: JSON.stringify({ ...old, area: b.area, status: b.status, text, edited: true }) });
+      const old = parse(raw);
+      const mine = old.from === "team" && old.area === who.team && String(old.by).toLowerCase() === by.toLowerCase();
+      if (!admin && !mine) return res.status(403).json({ error: "You can only edit your own update." });
+      await redis.hset("updates", {
+        [b.id]: JSON.stringify({ ...old, area: admin ? area : old.area, status: b.status, text, edited: true }),
+      });
       return res.status(200).json({ ok: true });
     }
 
     if (b.action === "delete") {
       const raw = await redis.hget("updates", String(b.id));
       if (!raw) return res.status(200).json({ ok: true });
-      const old = typeof raw === "string" ? JSON.parse(raw) : raw;
-      if (role !== "admin" && String(old.by).toLowerCase() !== by.toLowerCase()) return res.status(403).json({ error: "You can only delete your own update." });
+      const old = parse(raw);
+      const mine = old.from === "team" && old.area === who.team && String(old.by).toLowerCase() === by.toLowerCase();
+      if (!admin && !mine) return res.status(403).json({ error: "You can only delete your own update." });
       await redis.hdel("updates", String(b.id));
       return res.status(200).json({ ok: true });
     }

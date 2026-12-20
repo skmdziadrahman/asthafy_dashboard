@@ -1,7 +1,9 @@
 const { redis, guard } = require("./_lib");
 
 module.exports = async (req, res) => {
-  if (!guard(req, res)) return;
+  const who = guard(req, res);
+  if (!who) return;
+  if (who.role !== "admin") return res.status(403).json({ error: "Daily numbers are for the admin only." });
   try {
     if (req.method === "GET") {
       const all = (await redis.hgetall("metrics")) || {};
