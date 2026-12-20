@@ -54,7 +54,7 @@ textarea{min-height:88px;resize:vertical}
 </style>
 <main class="wrap">
   <form class="card" id="gate" hidden style="display:none;gap:10px;flex-wrap:wrap;align-items:flex-end">
-    <div style="flex:1;min-width:220px"><label for="code" style="display:block;font-size:13px;color:var(--muted);margin-bottom:3px">Team access code</label><input type="text" id="code" autocomplete="off" placeholder="Ask Ziad for the code"></div>
+    <div style="flex:1;min-width:220px"><label for="code" style="display:block;font-size:13px;color:var(--muted);margin-bottom:3px">Team access code</label><input type="text" id="code" autocomplete="off" placeholder="Enter the team code"></div>
     <button class="btn" type="submit">Open dashboard</button>
     <span id="gate-msg" role="status" class="notice"></span>
   </form>
@@ -194,7 +194,7 @@ const TARGET=50000;
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Dhaka"});
 const money=n=>"৳"+Math.round(n).toLocaleString("en-US");
-let updates=[],metrics={},filter="All",editingId=null,saveTimer=null;
+let ROLE="member",updates=[],metrics={},filter="All",editingId=null,saveTimer=null;
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ago(ts){
@@ -276,7 +276,7 @@ function renderFeed(){
     meta.appendChild(el("span",null,u.by||"Someone"));
     meta.appendChild(el("span","t",ago(u.ts)+(u.edited?" (edited)":"")));
     li.appendChild(meta);li.appendChild(el("p",null,u.text));
-    if(u.by&&u.by===myName()){
+    if(ROLE==="admin"||(u.by&&u.by===myName())){
       const act=el("div","act");
       const e=el("button","link","Edit");e.type="button";e.addEventListener("click",()=>startEdit(u));
       const d=el("button","link","Delete");d.type="button";d.addEventListener("click",()=>del(u,d));
@@ -307,7 +307,7 @@ async function load(){
   if(!CODE){showGate("");return}
   try{
     const [u,m]=await Promise.all([api("updates"),api("metrics")]);
-    updates=u.items;metrics=m.items;
+    updates=u.items;metrics=m.items;ROLE=u.role||"member";$("subtitle").textContent=ROLE==="admin"?"Admin view. You can edit or delete any update.":"Everyone posts here. Everyone sees the same board.";
     $("gate").style.display="none";
     renderAreas();renderFeed();renderNumbers();
   }catch(e){if(e.message!=="auth")$("subtitle").textContent="Could not load. Check your connection and reload."}
