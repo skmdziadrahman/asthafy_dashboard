@@ -45,6 +45,16 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true });
     }
 
+    if (b.action === "status") {
+      if (!STATUSES.includes(b.status)) return res.status(400).json({ error: "Unknown status." });
+      const raw = await redis.hget("updates", String(b.id));
+      if (!raw) return res.status(404).json({ error: "Update not found." });
+      const old = parse(raw);
+      if (!admin && old.area !== who.team) return res.status(403).json({ error: "You can only change status on your own team's notes." });
+      await redis.hset("updates", { [b.id]: JSON.stringify({ ...old, status: b.status, statusBy: by, statusTs: Date.now() }) });
+      return res.status(200).json({ ok: true });
+    }
+
     if (b.action === "delete") {
       const raw = await redis.hget("updates", String(b.id));
       if (!raw) return res.status(200).json({ ok: true });

@@ -47,8 +47,8 @@ textarea{min-height:88px;resize:vertical}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .btn:disabled{opacity:.5;cursor:default}
 .pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:600;white-space:nowrap}
-.s-ontrack{background:var(--good-bg);color:var(--good)}
-.s-done{background:var(--info-bg);color:var(--info)}
+.s-good{background:var(--good-bg);color:var(--good)}
+.s-info{background:var(--info-bg);color:var(--info)}
 .s-risk{background:var(--warn-bg);color:var(--warn)}
 .s-blocked{background:var(--bad-bg);color:var(--bad)}
 </style>
@@ -66,6 +66,7 @@ textarea{min-height:88px;resize:vertical}
     <div class="who">
       <label for="me">Your name</label>
       <input type="text" id="me" placeholder="Type your name" style="width:180px" autocomplete="name">
+      <button class="btn ghost" type="button" id="logout" hidden>Log out</button>
     </div>
   </header>
 
@@ -121,8 +122,8 @@ textarea{min-height:88px;resize:vertical}
 <style>
 .areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .area{display:flex;flex-direction:column;gap:6px;border-left:6px solid var(--line);min-height:128px}
-.area.st-ontrack{border-left-color:var(--good)}
-.area.st-done{border-left-color:var(--info)}
+.area.st-good{border-left-color:var(--good)}
+.area.st-info{border-left-color:var(--info)}
 .area.st-risk{border-left-color:var(--warn)}
 .area.st-blocked{border-left-color:var(--bad)}
 .area h3{font-size:17px}
@@ -130,6 +131,9 @@ textarea{min-height:88px;resize:vertical}
 .area p{margin:0;font-size:15px;overflow-wrap:anywhere}
 .area .by{color:var(--muted);font-size:13px;margin-top:auto}
 .area.empty p{color:var(--muted)}
+.area.click{cursor:pointer;transition:box-shadow .15s,transform .15s}
+.area.click:hover{box-shadow:0 6px 18px rgba(0,0,0,.10);transform:translateY(-1px)}
+.area .open{color:var(--brand);font-size:13px;font-weight:600}
 .attn{background:var(--bad-bg);color:var(--bad);border-radius:10px;padding:10px 14px;font-weight:600}
 </style>
   <section aria-labelledby="h-areas" id="sec-areas">
@@ -157,7 +161,19 @@ textarea{min-height:88px;resize:vertical}
 .link{background:none;border:0;padding:0;color:var(--muted);font-size:13px;cursor:pointer;text-decoration:underline}
 .none{color:var(--muted);padding:16px;text-align:center;border:1px dashed var(--line);border-radius:12px}
 .notice{font-size:14px;color:var(--muted)}
+body.locked main>*:not(#gate):not(.top){display:none!important}
+.bar2{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bar2 h2{font-size:26px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.sc{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:2px 11px;font-size:13px;cursor:pointer}
+.sc:hover{border-color:var(--brand)}
+.sc[aria-pressed=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand);font-weight:600}
+.item .when{color:var(--muted);font-size:12px}
 </style>
+  <div id="thread-bar" class="bar2" hidden>
+    <button class="btn ghost" type="button" id="back">&larr; All teams</button>
+    <h2 id="thread-title"></h2>
+  </div>
   <section class="lower">
     <form class="card uform" id="uform" autocomplete="off">
       <h2 style="font-size:20px" id="uform-title">Post an update</h2>
@@ -165,8 +181,11 @@ textarea{min-height:88px;resize:vertical}
         <div><label for="u-area">Team</label><select id="u-area"></select></div>
         <div><label for="u-status">Status</label>
           <select id="u-status">
-            <option value="ontrack">On track</option>
+            <option value="inprogress">In progress</option>
+            <option value="running">Running</option>
             <option value="done">Done</option>
+            <option value="completed">Completed</option>
+            <option value="weekly">Weekly Done</option>
             <option value="risk">At risk</option>
             <option value="blocked">Blocked</option>
           </select></div>
@@ -189,12 +208,15 @@ textarea{min-height:88px;resize:vertical}
 
 <script>
 const AREAS=["Marketing","Content Team","Accountant & HR Team","Operations Team","Vendor Acquisition Team","Customer Support Team","Delivery Team","Purchase Team"];
-const STATUS={ontrack:"On track",done:"Done",risk:"At risk",blocked:"Blocked"};
+const STATUS={inprogress:"In progress",running:"Running",done:"Done",completed:"Completed",weekly:"Weekly Done",risk:"At risk",blocked:"Blocked"};
+const SEM={inprogress:"info",running:"good",done:"good",completed:"good",weekly:"good",risk:"risk",blocked:"blocked"};
+const norm=x=>x==="ontrack"?"inprogress":x;
+const sem=x=>SEM[norm(x)]||"info";
 const TARGET=50000;
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Dhaka"});
 const money=n=>"৳"+Math.round(n).toLocaleString("en-US");
-let updates=[],metrics={},filter="All",editingId=null,saveTimer=null;
+let view=null,updates=[],metrics={},filter="All",editingId=null,saveTimer=null;
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ago(ts){
@@ -214,12 +236,25 @@ function setupForm(){
   const sel=$("u-area");sel.textContent="";
   const opts=ROLE==="admin"?[ALL,...AREAS]:[TEAM];
   opts.forEach(a=>{const o=el("option",null,a===ALL?"All teams (broadcast)":a);o.value=a;sel.appendChild(o)});
-  sel.disabled=ROLE!=="admin";
-  $("sec-nums").hidden=$("sec-areas").hidden=$("filters").hidden=ROLE!=="admin";
-  $("uform-title").textContent=ROLE==="admin"?"Post an update":"Post an update for "+TEAM;
-  $("subtitle").textContent=ROLE==="admin"?"Admin view. You see every team's updates here and can edit or delete any of them.":TEAM+". You see your team's updates and the admin's updates.";
+  if(ROLE!=="admin")view=TEAM;
   if(ROLE==="admin"&&!myName())$("me").value="Ziad";
+  applyView();
 }
+function applyView(){
+  const admin=ROLE==="admin",inTeam=!!view;
+  $("sec-nums").hidden=$("sec-areas").hidden=!admin||inTeam;
+  $("filters").hidden=!admin||inTeam;
+  $("thread-bar").hidden=!inTeam;
+  $("back").hidden=!admin;
+  $("thread-title").textContent=inTeam?view:"";
+  const sel=$("u-area");
+  if(inTeam){sel.value=view;sel.disabled=true}else{sel.disabled=!admin;if(admin)sel.value=ALL}
+  $("uform-title").textContent=inTeam?(admin?"Add a note to "+view:"Add a note for "+view):"Post an update";
+  $("subtitle").textContent=admin?(inTeam?"Every note for this team, newest first.":"Admin view. Click a team to open all its updates."):TEAM+". Notes from your team and the admin. Tap a status to mark progress.";
+  endEdit();renderFeed();
+}
+function openTeam(t){view=t;applyView();window.scrollTo({top:0})}
+$("back").addEventListener("click",()=>{view=null;applyView();window.scrollTo({top:0})});
 $("m-date").value=today();
 function renderFilters(){
   const box=$("filters");box.textContent="";
@@ -258,35 +293,61 @@ function renderAreas(){
   const box=$("areas");box.textContent="";
   const bad=[];
   AREAS.forEach(a=>{
-    const u=updates.find(x=>x.area===a&&x.from==="team");
-    const card=el("div","card area"+(u?" st-"+u.status:" empty"));
+    const all=updates.filter(x=>x.area===a);
+    const u=all.find(x=>x.from==="team");
+    const st=u?norm(u.status):null;
+    const card=el("div","card area click"+(u?" st-"+sem(st):" empty"));
+    card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label","Open "+a+" updates");
     const row=el("div","row");row.appendChild(el("h3",null,a));
-    if(u)row.appendChild(el("span","pill s-"+u.status,STATUS[u.status]||u.status));
+    if(u)row.appendChild(el("span","pill s-"+sem(st),STATUS[st]||st));
     card.appendChild(row);
     card.appendChild(el("p",null,u?u.text:"No update yet."));
-    if(u)card.appendChild(el("div","by",(u.by||"Someone")+", "+ago(u.ts)));
+    const foot=el("div","by",(u?(u.by||"Someone")+", "+ago(u.ts)+" · ":"")+all.length+(all.length===1?" note":" notes"));
+    card.appendChild(foot);
+    card.appendChild(el("span","open","Open all updates →"));
+    card.addEventListener("click",()=>openTeam(a));
+    card.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openTeam(a)}});
     box.appendChild(card);
-    if(u&&(u.status==="blocked"||u.status==="risk"))bad.push(a+" ("+STATUS[u.status].toLowerCase()+")");
+    if(u&&(st==="blocked"||st==="risk"))bad.push(a+" ("+STATUS[st].toLowerCase()+")");
   });
   const at=$("attn");
   if(bad.length){at.hidden=false;at.textContent="Needs attention: "+bad.join(", ")}else at.hidden=true;
 }
 
 /* feed */
+function canStatus(u){return ROLE==="admin"||u.area===TEAM}
+async function setStatus(u,st){
+  const by=myName()||(ROLE==="admin"?"Ziad":"");
+  if(!by){say("u-msg","Type your name at the top first.",false);$("me").focus();return}
+  try{await api("updates",{action:"status",id:u.id,status:st,by});await load()}
+  catch(e){if(e.message!=="auth")say("u-msg","Could not change status: "+e.message,false)}
+}
 function renderFeed(){
   const list=$("feed");list.textContent="";
-  const rows=updates.filter(u=>filter==="All"||u.area===filter);
-  $("feed-count").textContent=rows.length+(rows.length===1?" update":" updates");
-  if(!rows.length){const li=el("li","none","Nothing here yet. Post the first update.");list.appendChild(li);return}
-  rows.slice(0,60).forEach(u=>{
+  const rows=view?updates.filter(u=>u.area===view||u.area===ALL):updates.filter(u=>filter==="All"||u.area===filter);
+  $("feed-count").textContent=rows.length+(rows.length===1?" note":" notes");
+  if(!rows.length){list.appendChild(el("li","none","Nothing here yet. Add the first note."));return}
+  rows.forEach(u=>{
     const li=el("li","item");
+    const st=norm(u.status);
     const meta=el("div","meta");
-    if(u.from==="admin")meta.appendChild(el("span","pill s-done","Admin"));
-    meta.appendChild(el("span","a",u.area===ALL?"All teams":u.area));
-    meta.appendChild(el("span","pill s-"+u.status,STATUS[u.status]||u.status));
+    if(u.from==="admin")meta.appendChild(el("span","pill s-info","Admin"));
+    if(!view||u.area===ALL)meta.appendChild(el("span","a",u.area===ALL?"All teams":u.area));
+    meta.appendChild(el("span","pill s-"+sem(st),STATUS[st]||st));
     meta.appendChild(el("span",null,u.by||"Someone"));
-    meta.appendChild(el("span","t",ago(u.ts)+(u.edited?" (edited)":"")));
+    const t=el("span","t",ago(u.ts)+(u.edited?" (edited)":""));
+    t.title=new Date(u.ts).toLocaleString("en-GB",{timeZone:"Asia/Dhaka"});
+    meta.appendChild(t);
     li.appendChild(meta);li.appendChild(el("p",null,u.text));
+    if(canStatus(u)){
+      const chips=el("div","chips");chips.setAttribute("role","group");chips.setAttribute("aria-label","Set status");
+      Object.keys(STATUS).forEach(k=>{
+        const c=el("button","sc",(k===st?"✓ ":"")+STATUS[k]);c.type="button";c.setAttribute("aria-pressed",String(k===st));
+        c.addEventListener("click",()=>{if(k!==st)setStatus(u,k)});chips.appendChild(c);
+      });
+      li.appendChild(chips);
+    }
+    if(u.statusBy&&u.statusBy!==u.by)li.appendChild(el("span","when","Status set by "+u.statusBy+", "+ago(u.statusTs)));
     if(ROLE==="admin"||(u.from==="team"&&u.by&&u.by===myName())){
       const act=el("div","act");
       const e=el("button","link","Edit");e.type="button";e.addEventListener("click",()=>startEdit(u));
@@ -297,16 +358,16 @@ function renderFeed(){
   });
 }
 function startEdit(u){
-  editingId=u.id;$("u-area").value=u.area;$("u-status").value=u.status;$("u-text").value=u.text;
+  editingId=u.id;$("u-area").value=u.area;$("u-status").value=norm(u.status);$("u-text").value=u.text;
   $("uform-title").textContent="Edit your update";$("u-save").textContent="Save changes";$("u-cancel").hidden=false;
   $("u-text").focus();$("uform").scrollIntoView({block:"nearest"});
 }
-function endEdit(){editingId=null;$("u-text").value="";$("uform-title").textContent="Post an update";$("u-save").textContent="Post update";$("u-cancel").hidden=true}
+function endEdit(){editingId=null;$("u-text").value="";$("u-save").textContent=view?"Add note":"Post update";$("u-cancel").hidden=true;$("uform-title").textContent=view?(ROLE==="admin"?"Add a note to "+view:"Add a note for "+view):"Post an update"}
 $("u-cancel").addEventListener("click",endEdit);
 
 /* api */
 let CODE="";try{CODE=localStorage.getItem("asthafy-code")||""}catch(e){}
-function showGate(msg){const g=$("gate");g.hidden=false;g.style.display="flex";$("gate-msg").textContent=msg||"";$("code").focus()}
+function showGate(msg){document.body.classList.add("locked");$("logout").hidden=true;const g=$("gate");g.hidden=false;g.style.display="flex";$("gate-msg").textContent=msg||"";$("code").focus()}
 async function api(path,body){
   const r=await fetch("/api/"+path,{method:body?"POST":"GET",headers:{"content-type":"application/json","x-team-code":CODE},body:body?JSON.stringify(body):undefined});
   if(r.status===401){showGate("Wrong or missing code.");throw new Error("auth")}
@@ -322,10 +383,15 @@ async function load(){
     ROLE=u.role;TEAM=u.team;updates=u.items;
     if(first)setupForm();
     if(ROLE==="admin"){const m=await api("metrics");metrics=m.items;renderNumbers()}
-    $("gate").style.display="none";
+    $("gate").style.display="none";document.body.classList.remove("locked");$("logout").hidden=false;
     renderAreas();renderFeed();
   }catch(e){if(e.message!=="auth")$("subtitle").textContent="Could not load. Check your connection and reload."}
 }
+$("logout").addEventListener("click",()=>{
+  CODE="";try{localStorage.removeItem("asthafy-code")}catch(e){}
+  updates=[];metrics={};view=null;ROLE="member";TEAM=null;$("u-area").textContent="";$("code").value="";
+  $("subtitle").textContent="You are logged out.";showGate("");
+});
 $("gate").addEventListener("submit",ev=>{ev.preventDefault();CODE=$("code").value.trim();try{localStorage.setItem("asthafy-code",CODE)}catch(e){}load()});
 
 /* writes */

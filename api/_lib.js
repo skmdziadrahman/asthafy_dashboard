@@ -7,7 +7,7 @@ const redis = new Redis({
 
 const AREAS = ["Marketing","Content Team","Accountant & HR Team","Operations Team","Vendor Acquisition Team","Customer Support Team","Delivery Team","Purchase Team"];
 const ALL = "All teams";
-const STATUSES = ["ontrack", "done", "risk", "blocked"];
+const STATUSES = ["inprogress", "running", "done", "completed", "weekly", "risk", "blocked", "ontrack"];
 
 function teamCodes() {
   try { return JSON.parse(process.env.TEAM_CODES || "{}"); } catch (e) { return null; }
