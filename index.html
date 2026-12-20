@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asthafy team dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: top summary band, then area status board, then update form beside a live feed. */
+:root{
+  --bg:#f4f6f3; --surface:#ffffff; --ink:#16231c; --muted:#5d6b63; --line:#dde4de;
+  --brand:#0f6b4a; --brand-ink:#ffffff; --accent:#e8a21a;
+  --good:#1d7d4d; --good-bg:#e1f3e8; --warn:#9a6200; --warn-bg:#fff0cf; --bad:#b3261e; --bad-bg:#fde4e1; --info:#3b5b8c; --info-bg:#e5ecf7;
+  --display:"Bricolage Grotesque","Hind Siliguri",system-ui,sans-serif; --body:"Hind Siliguri",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1713; --surface:#18231d; --ink:#e8efe9; --muted:#9db0a4; --line:#2a382f;
+  --brand:#3fbf8a; --brand-ink:#06150e; --accent:#f0b43a;
+  --good:#58d08e; --good-bg:#17382a; --warn:#f0b43a; --warn-bg:#3b2f10; --bad:#ff8a80; --bad-bg:#3d1b18; --info:#8fb3ec; --info-bg:#1b2a42; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1713; --surface:#18231d; --ink:#e8efe9; --muted:#9db0a4; --line:#2a382f;
+  --brand:#3fbf8a; --brand-ink:#06150e; --accent:#f0b43a;
+  --good:#58d08e; --good-bg:#17382a; --warn:#f0b43a; --warn-bg:#3b2f10; --bad:#ff8a80; --bad-bg:#3d1b18; --info:#8fb3ec; --info-bg:#1b2a42; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:20px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+.top h1{font-size:30px}
+.top p{margin:2px 0 0;color:var(--muted)}
+.who{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.who label{color:var(--muted);font-size:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+input[type=text],input[type=number],input[type=date],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+textarea{min-height:88px;resize:vertical}
+.btn{background:var(--brand);color:var(--brand-ink);border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+.pill{display:inline-block;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:600;white-space:nowrap}
+.s-ontrack{background:var(--good-bg);color:var(--good)}
+.s-done{background:var(--info-bg);color:var(--info)}
+.s-risk{background:var(--warn-bg);color:var(--warn)}
+.s-blocked{background:var(--bad-bg);color:var(--bad)}
+</style>
+<main class="wrap">
+  <form class="card" id="gate" hidden style="display:none;gap:10px;flex-wrap:wrap;align-items:flex-end">
+    <div style="flex:1;min-width:220px"><label for="code" style="display:block;font-size:13px;color:var(--muted);margin-bottom:3px">Team access code</label><input type="text" id="code" autocomplete="off" placeholder="Ask Ziad for the code"></div>
+    <button class="btn" type="submit">Open dashboard</button>
+    <span id="gate-msg" role="status" class="notice"></span>
+  </form>
+  <header class="top">
+    <div>
+      <h1>Asthafy team dashboard</h1>
+      <p id="subtitle">Everyone posts here. Everyone sees the same board.</p>
+    </div>
+    <div class="who">
+      <label for="me">Your name</label>
+      <input type="text" id="me" placeholder="Type your name" style="width:180px" autocomplete="name">
+    </div>
+  </header>
+
+<style>
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{display:flex;flex-direction:column;gap:2px}
+.kpi .l{color:var(--muted);font-size:14px}
+.kpi .v{font-family:var(--display);font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15}
+.kpi .n{font-size:13px;color:var(--muted)}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:6px}
+.bar>i{display:block;height:100%;background:var(--brand);border-radius:99px}
+.trend{display:flex;align-items:flex-end;gap:6px;height:64px;margin-top:10px}
+.trend div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%}
+.trend b{display:block;width:100%;background:var(--brand);opacity:.35;border-radius:4px 4px 0 0;min-height:2px}
+.trend div.last b{opacity:1}
+.trend span{font-size:11px;color:var(--muted)}
+.metrics-grid{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:860px){.metrics-grid{grid-template-columns:2fr 1fr}}
+.mform{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:end}
+.mform label{display:block;font-size:13px;color:var(--muted);margin-bottom:3px}
+.head-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.head-row h2{font-size:20px}
+.head-row small{color:var(--muted)}
+</style>
+  <section aria-labelledby="h-nums">
+    <div class="head-row"><h2 id="h-nums">Daily numbers</h2><small id="nums-date"></small></div>
+    <div class="metrics-grid">
+      <div class="card">
+        <div class="kpis">
+          <div class="kpi"><span class="l">Orders</span><span class="v" id="k-orders">-</span><span class="n" id="n-orders">of 60 a day capacity</span></div>
+          <div class="kpi"><span class="l">Sales</span><span class="v" id="k-sales">-</span><span class="n" id="n-sales">Target ৳50,000 a day</span><div class="bar"><i id="b-sales" style="width:0%"></i></div></div>
+          <div class="kpi"><span class="l">Ad spend</span><span class="v" id="k-ads">-</span><span class="n">Meta ads</span></div>
+          <div class="kpi"><span class="l">Ad cost per order</span><span class="v" id="k-cpo">-</span><span class="n">Goal ৳500</span></div>
+        </div>
+        <div class="trend" id="trend" aria-label="Sales for the last 7 days with entries"></div>
+      </div>
+      <form class="card" id="mform" autocomplete="off">
+        <div class="head-row" style="margin-bottom:8px"><h3 style="font-size:17px">Add or fix a day</h3></div>
+        <div class="mform">
+          <div><label for="m-date">Date</label><input type="date" id="m-date"></div>
+          <div><label for="m-orders">Orders</label><input type="number" id="m-orders" min="0" inputmode="numeric"></div>
+          <div><label for="m-sales">Sales (৳)</label><input type="number" id="m-sales" min="0" inputmode="numeric"></div>
+          <div><label for="m-ads">Ad spend (৳)</label><input type="number" id="m-ads" min="0" inputmode="numeric"></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">
+          <button class="btn" type="submit" id="m-save">Save numbers</button>
+          <span id="m-msg" role="status" style="color:var(--muted);font-size:14px"></span>
+        </div>
+      </form>
+    </div>
+  </section>
+
+<style>
+.areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.area{display:flex;flex-direction:column;gap:6px;border-left:6px solid var(--line);min-height:128px}
+.area.st-ontrack{border-left-color:var(--good)}
+.area.st-done{border-left-color:var(--info)}
+.area.st-risk{border-left-color:var(--warn)}
+.area.st-blocked{border-left-color:var(--bad)}
+.area h3{font-size:17px}
+.area .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.area p{margin:0;font-size:15px;overflow-wrap:anywhere}
+.area .by{color:var(--muted);font-size:13px;margin-top:auto}
+.area.empty p{color:var(--muted)}
+.attn{background:var(--bad-bg);color:var(--bad);border-radius:10px;padding:10px 14px;font-weight:600}
+</style>
+  <section aria-labelledby="h-areas">
+    <div class="head-row"><h2 id="h-areas">Where each team stands</h2><small>Shows the latest update per team</small></div>
+    <div id="attn" class="attn" hidden></div>
+    <div class="areas" id="areas" style="margin-top:12px"></div>
+  </section>
+
+<style>
+.lower{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
+@media(min-width:900px){.lower{grid-template-columns:minmax(300px,380px) 1fr}}
+.uform{display:flex;flex-direction:column;gap:10px}
+.uform label{display:block;font-size:13px;color:var(--muted);margin-bottom:3px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 12px;cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.feed{display:flex;flex-direction:column;gap:10px;list-style:none;margin:0;padding:0}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.item .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px}
+.item .meta .a{font-weight:600}
+.item .meta .t{color:var(--muted);margin-left:auto}
+.item p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.item .act{display:flex;gap:10px}
+.link{background:none;border:0;padding:0;color:var(--muted);font-size:13px;cursor:pointer;text-decoration:underline}
+.none{color:var(--muted);padding:16px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+.notice{font-size:14px;color:var(--muted)}
+</style>
+  <section class="lower">
+    <form class="card uform" id="uform" autocomplete="off">
+      <h2 style="font-size:20px" id="uform-title">Post an update</h2>
+      <div class="two">
+        <div><label for="u-area">Team</label><select id="u-area"></select></div>
+        <div><label for="u-status">Status</label>
+          <select id="u-status">
+            <option value="ontrack">On track</option>
+            <option value="done">Done</option>
+            <option value="risk">At risk</option>
+            <option value="blocked">Blocked</option>
+          </select></div>
+      </div>
+      <div><label for="u-text">What happened, what is next, what do you need?</label><textarea id="u-text" placeholder="Example: Rider 3 started today. Needs a bike for Mirpur orders."></textarea></div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button class="btn" type="submit" id="u-save">Post update</button>
+        <button class="btn ghost" type="button" id="u-cancel" hidden>Cancel edit</button>
+        <span id="u-msg" role="status" class="notice"></span>
+      </div>
+      <p class="notice" id="mode-note" hidden></p>
+    </form>
+    <div>
+      <div class="head-row"><h2>Latest updates</h2><small id="feed-count"></small></div>
+      <div class="filters" id="filters" role="group" aria-label="Filter by team"></div>
+      <ul class="feed" id="feed"></ul>
+    </div>
+  </section>
+</main>
+
+<script>
+const AREAS=["Marketing","Content Team","Accountant & HR Team","Operations Team","Vendor Acquisition Team","Customer Support Team","Delivery Team","Purchase Team"];
+const STATUS={ontrack:"On track",done:"Done",risk:"At risk",blocked:"Blocked"};
+const TARGET=50000;
+const $=id=>document.getElementById(id);
+const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Dhaka"});
+const money=n=>"৳"+Math.round(n).toLocaleString("en-US");
+let updates=[],metrics={},filter="All",editingId=null,saveTimer=null;
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function ago(ts){
+  if(!ts)return "";
+  const m=Math.round((Date.now()-ts)/60000);
+  if(m<1)return "just now"; if(m<60)return m+" min ago";
+  const h=Math.round(m/60); if(h<24)return h+" h ago";
+  return new Date(ts).toLocaleDateString("en-GB",{timeZone:"Asia/Dhaka",day:"numeric",month:"short"});
+}
+function myName(){return $("me").value.trim()}
+try{const n=localStorage.getItem("asthafy-name");if(n)$("me").value=n}catch(e){}
+$("me").addEventListener("change",()=>{try{localStorage.setItem("asthafy-name",myName())}catch(e){}});
+
+/* static controls */
+AREAS.forEach(a=>{const o=el("option",null,a);o.value=a;$("u-area").appendChild(o)});
+$("m-date").value=today();
+function renderFilters(){
+  const box=$("filters");box.textContent="";
+  ["All",...AREAS].forEach(a=>{
+    const b=el("button","chip",a);b.type="button";b.setAttribute("aria-pressed",String(a===filter));
+    b.addEventListener("click",()=>{filter=a;renderFilters();renderFeed()});box.appendChild(b);
+  });
+}
+
+/* numbers */
+function renderNumbers(){
+  const dates=Object.keys(metrics).sort();
+  const t=today();
+  const use=metrics[t]?t:dates[dates.length-1];
+  $("nums-date").textContent=use?(use===t?"Today, ":"Latest entry, ")+new Date(use+"T00:00:00").toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"}):"No numbers entered yet";
+  const m=use?metrics[use]:null;
+  $("k-orders").textContent=m?m.orders.toLocaleString("en-US"):"-";
+  $("k-sales").textContent=m?money(m.sales):"-";
+  $("k-ads").textContent=m?money(m.ads):"-";
+  $("k-cpo").textContent=m&&m.orders>0?money(m.ads/m.orders):"-";
+  $("b-sales").style.width=m?Math.min(100,m.sales/TARGET*100)+"%":"0%";
+  const tr=$("trend");tr.textContent="";
+  const last=dates.slice(-7);
+  const max=Math.max(1,...last.map(d=>metrics[d].sales));
+  last.forEach((d,i)=>{
+    const c=el("div",i===last.length-1?"last":"");
+    c.title=d+": "+money(metrics[d].sales);
+    const b=el("b");b.style.height=Math.max(3,metrics[d].sales/max*44)+"px";
+    c.appendChild(b);c.appendChild(el("span",null,d.slice(8)+"/"+d.slice(5,7)));tr.appendChild(c);
+  });
+  if(!last.length)tr.appendChild(el("span","notice","Sales for the last 7 days will show here."));
+}
+
+/* areas board */
+function renderAreas(){
+  const box=$("areas");box.textContent="";
+  const bad=[];
+  AREAS.forEach(a=>{
+    const u=updates.find(x=>x.area===a);
+    const card=el("div","card area"+(u?" st-"+u.status:" empty"));
+    const row=el("div","row");row.appendChild(el("h3",null,a));
+    if(u)row.appendChild(el("span","pill s-"+u.status,STATUS[u.status]||u.status));
+    card.appendChild(row);
+    card.appendChild(el("p",null,u?u.text:"No update yet."));
+    if(u)card.appendChild(el("div","by",(u.by||"Someone")+", "+ago(u.ts)));
+    box.appendChild(card);
+    if(u&&(u.status==="blocked"||u.status==="risk"))bad.push(a+" ("+STATUS[u.status].toLowerCase()+")");
+  });
+  const at=$("attn");
+  if(bad.length){at.hidden=false;at.textContent="Needs attention: "+bad.join(", ")}else at.hidden=true;
+}
+
+/* feed */
+function renderFeed(){
+  const list=$("feed");list.textContent="";
+  const rows=updates.filter(u=>filter==="All"||u.area===filter);
+  $("feed-count").textContent=rows.length+(rows.length===1?" update":" updates");
+  if(!rows.length){const li=el("li","none","Nothing here yet. Post the first update.");list.appendChild(li);return}
+  rows.slice(0,60).forEach(u=>{
+    const li=el("li","item");
+    const meta=el("div","meta");
+    meta.appendChild(el("span","a",u.area));
+    meta.appendChild(el("span","pill s-"+u.status,STATUS[u.status]||u.status));
+    meta.appendChild(el("span",null,u.by||"Someone"));
+    meta.appendChild(el("span","t",ago(u.ts)+(u.edited?" (edited)":"")));
+    li.appendChild(meta);li.appendChild(el("p",null,u.text));
+    if(u.by&&u.by===myName()){
+      const act=el("div","act");
+      const e=el("button","link","Edit");e.type="button";e.addEventListener("click",()=>startEdit(u));
+      const d=el("button","link","Delete");d.type="button";d.addEventListener("click",()=>del(u,d));
+      act.appendChild(e);act.appendChild(d);li.appendChild(act);
+    }
+    list.appendChild(li);
+  });
+}
+function startEdit(u){
+  editingId=u.id;$("u-area").value=u.area;$("u-status").value=u.status;$("u-text").value=u.text;
+  $("uform-title").textContent="Edit your update";$("u-save").textContent="Save changes";$("u-cancel").hidden=false;
+  $("u-text").focus();$("uform").scrollIntoView({block:"nearest"});
+}
+function endEdit(){editingId=null;$("u-text").value="";$("uform-title").textContent="Post an update";$("u-save").textContent="Post update";$("u-cancel").hidden=true}
+$("u-cancel").addEventListener("click",endEdit);
+
+/* api */
+let CODE="";try{CODE=localStorage.getItem("asthafy-code")||""}catch(e){}
+function showGate(msg){const g=$("gate");g.hidden=false;g.style.display="flex";$("gate-msg").textContent=msg||"";$("code").focus()}
+async function api(path,body){
+  const r=await fetch("/api/"+path,{method:body?"POST":"GET",headers:{"content-type":"application/json","x-team-code":CODE},body:body?JSON.stringify(body):undefined});
+  if(r.status===401){showGate("Wrong or missing code.");throw new Error("auth")}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||"Request failed");
+  return j;
+}
+async function load(){
+  if(!CODE){showGate("");return}
+  try{
+    const [u,m]=await Promise.all([api("updates"),api("metrics")]);
+    updates=u.items;metrics=m.items;
+    $("gate").style.display="none";
+    renderAreas();renderFeed();renderNumbers();
+  }catch(e){if(e.message!=="auth")$("subtitle").textContent="Could not load. Check your connection and reload."}
+}
+$("gate").addEventListener("submit",ev=>{ev.preventDefault();CODE=$("code").value.trim();try{localStorage.setItem("asthafy-code",CODE)}catch(e){}load()});
+
+/* writes */
+function say(id,t,ok){const e=$(id);e.textContent=t;e.style.color=ok===false?"var(--bad)":"var(--muted)"}
+async function del(u,btn){
+  if(btn.dataset.sure!=="1"){btn.dataset.sure="1";btn.textContent="Tap again to delete";setTimeout(()=>{btn.dataset.sure="";btn.textContent="Delete"},3000);return}
+  try{await api("updates",{action:"delete",id:u.id,by:myName()});await load()}catch(e){$("u-msg").textContent="Could not delete."}
+}
+$("uform").addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  const text=$("u-text").value.trim(),by=myName();
+  if(!by){say("u-msg","Type your name at the top first.",false);$("me").focus();return}
+  if(!text){say("u-msg","Write a short update first.",false);return}
+  $("u-save").disabled=true;
+  try{
+    const base={area:$("u-area").value,status:$("u-status").value,text,by};
+    if(editingId){await api("updates",{action:"update",id:editingId,...base});endEdit();say("u-msg","Changes saved.")}
+    else{await api("updates",{action:"create",...base});$("u-text").value="";say("u-msg","Posted.")}
+    await load();
+  }catch(e){if(e.message!=="auth")say("u-msg","Could not save: "+e.message,false)}
+  $("u-save").disabled=false;
+});
+$("mform").addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  const date=$("m-date").value,o=$("m-orders").value,s=$("m-sales").value,a=$("m-ads").value;
+  if(!date||o===""||s===""||a===""){say("m-msg","Fill in all four fields.",false);return}
+  $("m-save").disabled=true;
+  try{await api("metrics",{date,orders:Number(o),sales:Number(s),ads:Number(a),by:myName()||"Someone"});say("m-msg","Saved for "+date+".");await load()}
+  catch(e){if(e.message!=="auth")say("m-msg","Could not save: "+e.message,false)}
+  $("m-save").disabled=false;
+});
+$("m-date").addEventListener("change",()=>{
+  const m=metrics[$("m-date").value];
+  if(m){$("m-orders").value=m.orders;$("m-sales").value=m.sales;$("m-ads").value=m.ads}
+});
+
+/* start */
+renderFilters();renderNumbers();renderAreas();renderFeed();load();
+setInterval(()=>{if(document.visibilityState==="visible"&&CODE&&!editingId&&document.activeElement.tagName!=="TEXTAREA")load()},20000);
+</script>
+</body>
+</html>
