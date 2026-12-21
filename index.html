@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Asthafy team dashboard</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#123b3f">
+<meta name="application-name" content="Asthafy Team">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Asthafy Team">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet">
@@ -83,6 +92,7 @@ textarea{min-height:88px;resize:vertical}
     <div class="who">
       <label for="me">Your name</label>
       <input type="text" id="me" placeholder="Type your name" style="width:180px" autocomplete="name">
+      <button class="btn" type="button" id="install" hidden>Install app</button>
       <button class="btn ghost" type="button" id="sheetsync" hidden title="Copy every note and daily number into the connected Google Sheet">Send all to Sheet</button>
       <button class="btn ghost" type="button" id="alerts" hidden>🔔 Alerts off</button>
       <button class="btn ghost" type="button" id="logout" hidden>Log out</button>
@@ -492,7 +502,7 @@ function checkAlerts(){
   if(!msgs.length||!ALERTS)return;
   beep();
   const title=msgs.length===1?"Asthafy dashboard":msgs.length+" new updates on the Asthafy dashboard";
-  if("Notification"in window&&Notification.permission==="granted"){try{new Notification(title,{body:msgs.slice(0,3).join("\n"),tag:"asthafy-update"})}catch(e){}}
+  if("Notification"in window&&Notification.permission==="granted"){const nb={body:msgs.slice(0,3).join("\n"),tag:"asthafy-update",icon:"/icons/icon-192.png",badge:"/icons/icon-192.png"};if(navigator.serviceWorker&&navigator.serviceWorker.ready){navigator.serviceWorker.ready.then(r=>r.showNotification(title,nb)).catch(()=>{try{new Notification(title,nb)}catch(e){}})}else{try{new Notification(title,nb)}catch(e){}}}
   if(document.visibilityState!=="visible"){
     clearInterval(flashT);const base=document.title;let on=false;
     flashT=setInterval(()=>{document.title=(on=!on)?"● "+msgs.length+" new update"+(msgs.length>1?"s":""):base},1000);
@@ -576,6 +586,13 @@ $("m-date").addEventListener("change",()=>{
   const m=metrics[$("m-date").value];
   if(m){$("m-orders").value=m.orders;$("m-sales").value=m.sales;$("m-ads").value=m.ads}
 });
+
+/* app install */
+if("serviceWorker"in navigator)window.addEventListener("load",()=>{navigator.serviceWorker.register("/sw.js").catch(()=>{})});
+let installEv=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEv=e;$("install").hidden=false});
+window.addEventListener("appinstalled",()=>{$("install").hidden=true;installEv=null});
+$("install").addEventListener("click",async()=>{if(!installEv)return;installEv.prompt();try{await installEv.userChoice}catch(e){}installEv=null;$("install").hidden=true});
 
 /* start */
 renderFilters();load();
