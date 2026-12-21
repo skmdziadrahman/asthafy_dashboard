@@ -12,3 +12,9 @@ Data lives in Upstash Redis. Access is protected by one shared team code.
 5. Share the link and the code with the team.
 
 To change the code later, edit `TEAM_CODE` and redeploy.
+
+## Google Sheet copy of all data (optional)
+1. Open the Google Sheet, Extensions > Apps Script, paste `apps-script/Code.gs`, set `SECRET` to a long random text.
+2. Deploy > New deployment > Web app > Execute as Me, access Anyone > Deploy. Authorize, copy the Web app URL.
+3. In Vercel add `SHEET_WEBHOOK_URL` (that URL) and `SHEET_SECRET` (the same text as SECRET). Redeploy.
+4. Open the dashboard as admin and click "Send all to Sheet" once to copy existing notes and numbers. After that every new note, reply, status change and daily number is copied automatically.

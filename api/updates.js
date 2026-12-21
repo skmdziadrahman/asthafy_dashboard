@@ -1,4 +1,5 @@
 const { redis, AREAS, ALL, STATUSES, guard } = require("./_lib");
+const { syncUpdate, deleteUpdate } = require("./_sheet");
 
 const parse = (v) => (typeof v === "string" ? JSON.parse(v) : v);
 
@@ -29,9 +30,9 @@ module.exports = async (req, res) => {
 
       if (b.action === "create") {
         const id = "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        await redis.hset("updates", {
-          [id]: JSON.stringify({ area, status: b.status, text, by, from: admin ? "admin" : "team", ts: Date.now() }),
-        });
+        const created = { area, status: b.status, text, by, from: admin ? "admin" : "team", ts: Date.now() };
+        await redis.hset("updates", { [id]: JSON.stringify(created) });
+        await syncUpdate(id, created);
         return res.status(200).json({ ok: true, id });
       }
       const raw = await redis.hget("updates", String(b.id));
@@ -39,9 +40,9 @@ module.exports = async (req, res) => {
       const old = parse(raw);
       const mine = old.from === "team" && old.area === who.team && String(old.by).toLowerCase() === by.toLowerCase();
       if (!admin && !mine) return res.status(403).json({ error: "You can only edit your own update." });
-      await redis.hset("updates", {
-        [b.id]: JSON.stringify({ ...old, area: admin ? area : old.area, status: b.status, text, edited: true }),
-      });
+      const upd = { ...old, area: admin ? area : old.area, status: b.status, text, edited: true };
+      await redis.hset("updates", { [b.id]: JSON.stringify(upd) });
+      await syncUpdate(String(b.id), upd);
       return res.status(200).json({ ok: true });
     }
 
@@ -51,7 +52,9 @@ module.exports = async (req, res) => {
       if (!raw) return res.status(404).json({ error: "Update not found." });
       const old = parse(raw);
       if (!admin && old.area !== who.team) return res.status(403).json({ error: "You can only change status on your own team's notes." });
-      await redis.hset("updates", { [b.id]: JSON.stringify({ ...old, status: b.status, statusBy: by, statusTs: Date.now() }) });
+      const st = { ...old, status: b.status, statusBy: by, statusTs: Date.now() };
+      await redis.hset("updates", { [b.id]: JSON.stringify(st) });
+      await syncUpdate(String(b.id), st);
       return res.status(200).json({ ok: true });
     }
 
@@ -72,7 +75,9 @@ module.exports = async (req, res) => {
         if (!admin) return res.status(403).json({ error: "Replies cannot be deleted. Post another reply instead." });
         replies.splice(i, 1);
       }
-      await redis.hset("updates", { [b.id]: JSON.stringify({ ...old, replies }) });
+      const rp = { ...old, replies };
+      await redis.hset("updates", { [b.id]: JSON.stringify(rp) });
+      await syncUpdate(String(b.id), rp);
       return res.status(200).json({ ok: true });
     }
 
@@ -83,6 +88,7 @@ module.exports = async (req, res) => {
       const mine = old.from === "team" && old.area === who.team && String(old.by).toLowerCase() === by.toLowerCase();
       if (!admin && !mine) return res.status(403).json({ error: "You can only delete your own update." });
       await redis.hdel("updates", String(b.id));
+      await deleteUpdate(String(b.id));
       return res.status(200).json({ ok: true });
     }
     return res.status(400).json({ error: "Unknown action." });
