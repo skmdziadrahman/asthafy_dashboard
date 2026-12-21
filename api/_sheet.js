@@ -30,7 +30,14 @@ async function send(payload) {
   const t = setTimeout(() => ctl.abort(), 8000);
   try {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ secret, ...payload }), signal: ctl.signal });
-    return { ok: r.ok };
+    const txt = await r.text();
+    let j = null;
+    try { j = JSON.parse(txt); } catch (e) {}
+    if (r.ok && j && j.ok) return { ok: true };
+    let why = "HTTP " + r.status;
+    if (j && j.error) why += ", script says: " + j.error;
+    else if (!j) why += ", the reply was not from the script (" + txt.replace(/\s+/g, " ").slice(0, 80) + "). The web app access must be set to Anyone.";
+    return { ok: false, error: why };
   } catch (e) {
     return { error: String(e.message || e) };
   } finally {

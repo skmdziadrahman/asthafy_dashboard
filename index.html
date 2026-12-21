@@ -514,7 +514,6 @@ function checkAlerts(){
 /* api */
 let CODE="";try{CODE=localStorage.getItem("asthafy-code")||""}catch(e){}
 let SAVED="";try{SAVED=localStorage.getItem("asthafy-saved")||""}catch(e){}
-if(!CODE&&SAVED)CODE=SAVED;
 function showGate(msg){document.body.classList.add("locked");$("logout").hidden=true;const g=$("gate");g.hidden=false;g.style.display="flex";$("gate-msg").textContent=msg||"";let sv="";try{sv=localStorage.getItem("asthafy-saved")||""}catch(e){}if(sv&&!$("code").value){$("code").value=sv;if(!msg)$("gate-msg").textContent="Saved code filled in. Tap Open dashboard."}$("forget").hidden=!sv;$("remember").checked=!!sv||$("remember").checked;$("code").focus()}
 async function api(path,body){
   const r=await fetch("/api/"+path,{method:body?"POST":"GET",headers:{"content-type":"application/json","x-team-code":CODE},body:body?JSON.stringify(body):undefined});
