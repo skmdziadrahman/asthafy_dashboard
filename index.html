@@ -38,6 +38,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rform{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin:8px 0 0 14px}
 .rform textarea{flex:1 1 260px;font:inherit;padding:8px 10px;border:1px solid #c9d6d0;border-radius:10px;background:#fff}
 .rform .btn{padding:8px 14px}
+
+.area{position:relative}
+.badge{position:absolute;top:10px;right:12px;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:#d93025;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #fff;animation:pop .35s ease}
+@keyframes pop{0%{transform:scale(.4)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+.area.hasnew{border-color:#d93025}
 </style>
 </head>
 <body>
@@ -263,7 +268,7 @@ function applyView(){
   $("subtitle").textContent=admin?(inTeam?"Every note for this team, newest first.":"Admin view. Click a team to open all its updates."):TEAM+". Notes from your team and the admin. Tap a status to mark progress.";
   endEdit();renderFeed();
 }
-function openTeam(t){view=t;applyView();window.scrollTo({top:0})}
+function openTeam(t){view=t;markRead(t);applyView();window.scrollTo({top:0})}
 $("back").addEventListener("click",()=>{view=null;applyView();window.scrollTo({top:0})});
 $("m-date").value=today();
 function renderFilters(){
@@ -298,6 +303,30 @@ function renderNumbers(){
   if(!last.length)tr.appendChild(el("span","notice","Sales for the last 7 days will show here."));
 }
 
+
+/* unread marks per team (remembered in this browser) */
+let READ={};try{READ=JSON.parse(localStorage.getItem("asthafy-read")||"null")||{}}catch(e){READ={}}
+const FIRST_VISIT=!Object.keys(READ).length;
+function saveRead(){try{localStorage.setItem("asthafy-read",JSON.stringify(READ))}catch(e){}}
+function lastActivity(u){const r=u.replies||[];return Math.max(u.ts||0,u.statusTs||0,r.length?r[r.length-1].ts||0:0)}
+function unreadFor(team){
+  const me=(myName()||(ROLE==="admin"?"Ziad":"")).toLowerCase(),since=READ[team]||0;let n=0;
+  updates.forEach(u=>{
+    if(u.area!==team)return;
+    if(lastActivity(u)<=since)return;
+    const r=u.replies||[],lr=r.length?r[r.length-1]:null;
+    const actor=(lr&&lr.ts>=Math.max(u.ts||0,u.statusTs||0)?lr.by:(u.statusTs&&u.statusTs>(u.ts||0)?u.statusBy:u.by))||"";
+    if(String(actor).toLowerCase()!==me)n++;
+  });
+  return n;
+}
+function markRead(team){const t=Date.now()+1;if((READ[team]||0)<t){READ[team]=t;saveRead()}}
+function updateTitleCount(){
+  if(ROLE!=="admin")return;
+  const n=AREAS.reduce((s,a)=>s+unreadFor(a),0);
+  document.title=(n?"("+n+") ":"")+"Asthafy team dashboard";
+}
+
 /* areas board */
 function renderAreas(){
   const box=$("areas");box.textContent="";
@@ -310,6 +339,8 @@ function renderAreas(){
     card.tabIndex=0;card.setAttribute("role","button");card.setAttribute("aria-label","Open "+a+" updates");
     const row=el("div","row");row.appendChild(el("h3",null,a));
     if(u)row.appendChild(el("span","pill s-"+sem(st),STATUS[st]||st));
+    const unread=unreadFor(a);
+    if(unread){card.classList.add("hasnew");const bd=el("span","badge",unread>99?"99+":String(unread));bd.title=unread+" new since you last opened "+a;bd.setAttribute("aria-label",unread+" unread");card.appendChild(bd)}
     card.appendChild(row);
     card.appendChild(el("p",null,u?u.text:"No update yet."));
     const foot=el("div","by",(u?(u.by||"Someone")+", "+ago(u.ts)+" · ":"")+all.length+(all.length===1?" note":" notes"));
@@ -485,7 +516,9 @@ async function load(){
     if(first)setupForm();
     if(ROLE==="admin"){const m=await api("metrics");metrics=m.items;renderNumbers()}
     $("gate").style.display="none";document.body.classList.remove("locked");$("logout").hidden=false;paintAlerts();checkAlerts();
-    renderAreas();renderFeed();
+    if(FIRST_VISIT&&!Object.keys(READ).length){AREAS.forEach(a=>READ[a]=Date.now());saveRead()}
+    if(view)markRead(view);
+    renderAreas();renderFeed();updateTitleCount();
   }catch(e){if(e.message!=="auth")$("subtitle").textContent="Could not load. Check your connection and reload."}
 }
 $("logout").addEventListener("click",()=>{
