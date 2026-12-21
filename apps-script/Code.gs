@@ -22,7 +22,7 @@ function doPost(e) {
     if (p.type === "update") upsertNote(notes, p.row);
     else if (p.type === "delete") deleteNote(notes, p.id);
     else if (p.type === "metric") upsertDay(days, p.row);
-    else if (p.type === "bulk") { (p.updates || []).forEach(r => upsertNote(notes, r)); (p.metrics || []).forEach(r => upsertDay(days, r)); }
+    else if (p.type === "bulk") { bulkNotes(notes, p.updates || []); bulkDays(days, p.metrics || []); }
     SpreadsheetApp.flush();
     return out({ ok: true });
   } finally { lock.releaseLock(); }
@@ -73,4 +73,38 @@ function upsertDay(sh, r) {
   sh.getRange(row, 1, 1, 8).setFontFamily("Arial").setFontSize(10);
   sh.getRange(row, 3, 1, 3).setNumberFormat("#,##0");
   sh.getRange(row, 6).setNumberFormat("0%");
+}
+
+// Fast path used by "Send all to Sheet": reads once, writes once, so it stays well inside the time limit.
+const STATUS_COLOR = { "Blocked": "#f4cccc", "At risk": "#fce5cd", "Done": "#d9ead3", "Completed": "#d9ead3", "Weekly Done": "#d9ead3", "Running": "#d9ead3", "In progress": "#e6eefb" };
+function noteVals(r) { return [r.id, r.team, r.from, r.by, r.status, r.statusBy, r.note, r.posted, r.lastChange, r.edited, r.replyCount, r.replies]; }
+function bulkNotes(sh, rows) {
+  if (!rows.length) return;
+  const n = sh.getLastRow() - 1;
+  const all = n > 0 ? sh.getRange(2, 1, n, NOTE_HEAD.length).getValues() : [];
+  const idx = {}; all.forEach((v, i) => { idx[String(v[0])] = i; });
+  rows.forEach(r => { const v = noteVals(r); const i = idx[String(r.id)]; if (i === undefined) { idx[String(r.id)] = all.length; all.push(v); } else all[i] = v; });
+  const rg = sh.getRange(2, 1, all.length, NOTE_HEAD.length);
+  rg.setValues(all).setVerticalAlignment("top").setFontFamily("Arial").setFontSize(10).setWrap(true);
+  sh.getRange(2, 5, all.length, 1).setBackgrounds(all.map(v => [STATUS_COLOR[v[4]] || null]));
+}
+function bulkDays(sh, rows) {
+  if (!rows.length) return;
+  const n = sh.getLastRow() - 1;
+  const all = n > 0 ? sh.getRange(2, 1, n, 8).getValues() : [];
+  const idx = {}; all.forEach((v, i) => { idx[String(v[0])] = i; });
+  rows.forEach(r => {
+    const v = [r.date, r.orders, r.sales, r.ads, "", "", r.by, r.entered];
+    const i = idx[String(r.date)]; if (i === undefined) { idx[String(r.date)] = all.length; all.push(v); } else all[i] = v;
+  });
+  all.sort((a, b) => String(a[0]) < String(b[0]) ? -1 : 1);
+  const m = all.length;
+  const rg = sh.getRange(2, 1, m, 8);
+  // calculated columns are formulas, so editing any number here updates them
+  const f = all.map((v, i) => [ '=IF(B' + (i + 2) + '>0,D' + (i + 2) + '/B' + (i + 2) + ',"")', '=C' + (i + 2) + '/50000' ]);
+  rg.setValues(all);
+  sh.getRange(2, 5, m, 2).setFormulas(f);
+  rg.setFontFamily("Arial").setFontSize(10);
+  sh.getRange(2, 3, m, 3).setNumberFormat("#,##0");
+  sh.getRange(2, 6, m, 1).setNumberFormat("0%");
 }

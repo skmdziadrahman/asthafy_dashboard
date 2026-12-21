@@ -23,11 +23,11 @@ function updateRow(id, u) {
 }
 const metricRow = (date, m) => ({ date, orders: m.orders, sales: m.sales, ads: m.ads, by: m.by || "", entered: dt(m.ts) });
 
-async function send(payload) {
+async function send(payload, ms) {
   const url = process.env.SHEET_WEBHOOK_URL, secret = process.env.SHEET_SECRET;
   if (!url || !secret) return { skipped: true };
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 8000);
+  const t = setTimeout(() => ctl.abort(), ms || 8000);
   try {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ secret, ...payload }), signal: ctl.signal });
     const txt = await r.text();
@@ -48,5 +48,5 @@ module.exports = {
   syncUpdate: (id, u) => send({ type: "update", row: updateRow(id, u) }),
   deleteUpdate: (id) => send({ type: "delete", id }),
   syncMetric: (date, m) => send({ type: "metric", row: metricRow(date, m) }),
-  syncAll: (updates, metrics) => send({ type: "bulk", updates: updates.map(([id, u]) => updateRow(id, u)), metrics: Object.entries(metrics).map(([d, m]) => metricRow(d, m)) }),
+  syncAll: (updates, metrics) => send({ type: "bulk", updates: updates.map(([id, u]) => updateRow(id, u)), metrics: Object.entries(metrics).map(([d, m]) => metricRow(d, m)) }, 55000),
 };
