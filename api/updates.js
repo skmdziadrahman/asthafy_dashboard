@@ -55,6 +55,27 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: true });
     }
 
+    if (b.action === "reply" || b.action === "delreply") {
+      const raw = await redis.hget("updates", String(b.id));
+      if (!raw) return res.status(404).json({ error: "Update not found." });
+      const old = parse(raw);
+      if (!admin && old.area !== who.team && old.area !== ALL) return res.status(403).json({ error: "You can only reply to your own team's notes." });
+      const replies = Array.isArray(old.replies) ? old.replies : [];
+      if (b.action === "reply") {
+        const text = String(b.text || "").trim().slice(0, 1000);
+        if (!text) return res.status(400).json({ error: "Reply text is required." });
+        if (replies.length >= 100) return res.status(400).json({ error: "Too many replies on this note." });
+        replies.push({ rid: "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), by, text, from: admin ? "admin" : "team", ts: Date.now() });
+      } else {
+        const i = replies.findIndex((r) => r.rid === String(b.rid));
+        if (i < 0) return res.status(200).json({ ok: true });
+        if (!admin) return res.status(403).json({ error: "Replies cannot be deleted. Post another reply instead." });
+        replies.splice(i, 1);
+      }
+      await redis.hset("updates", { [b.id]: JSON.stringify({ ...old, replies }) });
+      return res.status(200).json({ ok: true });
+    }
+
     if (b.action === "delete") {
       const raw = await redis.hget("updates", String(b.id));
       if (!raw) return res.status(200).json({ ok: true });

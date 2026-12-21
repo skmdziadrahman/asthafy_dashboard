@@ -29,6 +29,15 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+.replies{margin-top:10px;border-top:1px dashed var(--line,#d6ddd8);padding-top:8px}
+.reply{margin:6px 0 6px 14px;padding:8px 12px;border-left:3px solid #1f6f6b;background:rgba(31,111,107,.07);border-radius:0 10px 10px 0}
+.reply.adm{border-left-color:#3b5998;background:rgba(59,89,152,.07)}
+.reply p{margin:2px 0 0;font-size:14px}
+.rmeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted,#5b6b63)}
+.rform{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin:8px 0 0 14px}
+.rform textarea{flex:1 1 260px;font:inherit;padding:8px 10px;border:1px solid #c9d6d0;border-radius:10px;background:#fff}
+.rform .btn{padding:8px 14px}
 </style>
 </head>
 <body>
@@ -216,7 +225,7 @@ const TARGET=50000;
 const $=id=>document.getElementById(id);
 const today=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Dhaka"});
 const money=n=>"৳"+Math.round(n).toLocaleString("en-US");
-let view=null,updates=[],metrics={},filter="All",editingId=null,saveTimer=null;
+let view=null,updates=[],metrics={},filter="All",editingId=null,saveTimer=null,openReply=null,drafts={};
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 function ago(ts){
@@ -354,8 +363,51 @@ function renderFeed(){
       const d=el("button","link","Delete");d.type="button";d.addEventListener("click",()=>del(u,d));
       act.appendChild(e);act.appendChild(d);li.appendChild(act);
     }
+    li.appendChild(renderReplies(u));
     list.appendChild(li);
   });
+}
+function renderReplies(u){
+  const box=el("div","replies");
+  (u.replies||[]).forEach(r=>{
+    const row=el("div","reply"+(r.from==="admin"?" adm":""));
+    const m=el("div","rmeta");
+    if(r.from==="admin")m.appendChild(el("span","pill s-info","Admin"));
+    m.appendChild(el("b",null,r.by||"Someone"));
+    const t=el("span","t",ago(r.ts));t.title=new Date(r.ts).toLocaleString("en-GB",{timeZone:"Asia/Dhaka"});m.appendChild(t);
+    if(ROLE==="admin"){
+      const d=el("button","link","Delete");d.type="button";d.addEventListener("click",()=>delReply(u,r,d));m.appendChild(d);
+    }
+    row.appendChild(m);row.appendChild(el("p",null,r.text));box.appendChild(row);
+  });
+  const n=(u.replies||[]).length;
+  const open=openReply===u.id;
+  const btn=el("button","link rbtn",open?"Cancel reply":(n?"Reply ("+n+")":"Reply"));btn.type="button";
+  btn.addEventListener("click",()=>{openReply=open?null:u.id;renderFeed();if(!open){const x=document.querySelector(".rform textarea");if(x)x.focus()}});
+  box.appendChild(btn);
+  if(open){
+    const f=el("form","rform");
+    const ta=el("textarea");ta.rows=2;ta.maxLength=1000;ta.placeholder="Write your reply";ta.setAttribute("aria-label","Reply");
+    ta.value=drafts[u.id]||"";ta.addEventListener("input",()=>{drafts[u.id]=ta.value});
+    const send=el("button","btn","Send reply");send.type="submit";
+    const msg=el("span","when");
+    f.appendChild(ta);f.appendChild(send);f.appendChild(msg);
+    f.addEventListener("submit",async ev=>{
+      ev.preventDefault();
+      const by=myName()||(ROLE==="admin"?"Ziad":""),text=ta.value.trim();
+      if(!by){msg.textContent="Type your name at the top first.";$("me").focus();return}
+      if(!text){msg.textContent="Write a reply first.";return}
+      send.disabled=true;
+      try{await api("updates",{action:"reply",id:u.id,text,by});delete drafts[u.id];openReply=null;await load()}
+      catch(e){if(e.message!=="auth")msg.textContent="Could not send: "+e.message;send.disabled=false}
+    });
+    box.appendChild(f);
+  }
+  return box;
+}
+async function delReply(u,r,btn){
+  if(btn.dataset.sure!=="1"){btn.dataset.sure="1";btn.textContent="Tap again";setTimeout(()=>{btn.dataset.sure="";btn.textContent="Delete"},3000);return}
+  try{await api("updates",{action:"delreply",id:u.id,rid:r.rid,by:myName()||(ROLE==="admin"?"Ziad":"")});await load()}catch(e){$("u-msg").textContent="Could not delete reply."}
 }
 function startEdit(u){
   editingId=u.id;$("u-area").value=u.area;$("u-status").value=norm(u.status);$("u-text").value=u.text;
@@ -430,7 +482,7 @@ $("m-date").addEventListener("change",()=>{
 
 /* start */
 renderFilters();load();
-setInterval(()=>{if(document.visibilityState==="visible"&&CODE&&!editingId&&document.activeElement.tagName!=="TEXTAREA")load()},20000);
+setInterval(()=>{if(document.visibilityState==="visible"&&CODE&&!editingId&&!openReply&&document.activeElement.tagName!=="TEXTAREA")load()},20000);
 </script>
 </body>
 </html>
